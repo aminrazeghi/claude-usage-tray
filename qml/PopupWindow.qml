@@ -14,16 +14,36 @@ Window {
     property bool pinned: false
     readonly property int shadowMargin: 14
 
+    // The size always follows the content. The min/max hints tell the window
+    // manager it is fixed, and if it is resized anyway (e.g. mutter squeezing
+    // windows onto a placeholder screen while monitors sleep) it is restored.
+    readonly property int wantedWidth: panelWidth + 2 * shadowMargin
+    readonly property int wantedHeight: panel.implicitHeight + 2 * shadowMargin
+
+    width: wantedWidth
+    height: wantedHeight
+    minimumWidth: wantedWidth
+    maximumWidth: wantedWidth
+    minimumHeight: wantedHeight
+    maximumHeight: wantedHeight
+
+    function restoreSize() {
+        if (width !== wantedWidth)
+            width = Qt.binding(() => wantedWidth)
+        if (height !== wantedHeight)
+            height = Qt.binding(() => wantedHeight)
+    }
+    onHeightChanged: if (height !== wantedHeight) Qt.callLater(restoreSize)
+
     // Grow and shrink towards the left so the popup stays against the tray corner.
     property int previousWidth: width
     onWidthChanged: {
         if (visible)
             x += previousWidth - width
         previousWidth = width
+        if (width !== wantedWidth)
+            Qt.callLater(restoreSize)
     }
-
-    width: panelWidth + 2 * shadowMargin
-    height: panel.implicitHeight + 2 * shadowMargin
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
     color: "transparent"
     title: "Claude Usage"

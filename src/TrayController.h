@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QSystemTrayIcon>
+#include <QTimer>
 
 class ProfileManager;
 class QQuickWindow;
@@ -31,11 +32,13 @@ private:
     void connectProfiles();
     UsageWatcher *currentProfile() const;
     void positionPopup();
+    void keepPopupOnScreen();
 
     ProfileManager *m_profiles;
     QPointer<QQuickWindow> m_popup;
     QSystemTrayIcon m_tray;
     QMenu m_menu;
     QElapsedTimer m_sinceHidden;
+    QTimer m_screensSettled;
     int m_lastShownPercent = -2;
 };

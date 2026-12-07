@@ -141,6 +141,25 @@ TrayController::TrayController(ProfileManager *profiles, QQuickWindow *popup, QO
     // as soon as it loses focus anyway.
     connect(m_popup, SIGNAL(pinnedChanged()), this, SLOT(updateWorkspaces()));
 
+    // Monitors waking from sleep disconnect and reconnect their outputs, and the
+    // window manager may park or shrink windows meanwhile. Once the layout has
+    // settled, bring a visible popup back to its size and onto a screen.
+    m_screensSettled.setSingleShot(true);
+    m_screensSettled.setInterval(1500);
+    connect(&m_screensSettled, &QTimer::timeout, this, &TrayController::keepPopupOnScreen);
+    const auto watchScreen = [this](QScreen *screen) {
+        connect(screen, &QScreen::geometryChanged, &m_screensSettled, qOverload<>(&QTimer::start));
+        connect(screen, &QScreen::availableGeometryChanged, &m_screensSettled, qOverload<>(&QTimer::start));
+    };
+    for (QScreen *screen : QGuiApplication::screens())
+        watchScreen(screen);
+    connect(qApp, &QGuiApplication::screenAdded, this, [this, watchScreen](QScreen *screen) {
+        watchScreen(screen);
+        m_screensSettled.start();
+    });
+    connect(qApp, &QGuiApplication::screenRemoved, &m_screensSettled, qOverload<>(&QTimer::start));
+    connect(qApp, &QGuiApplication::primaryScreenChanged, &m_screensSettled, qOverload<>(&QTimer::start));
+
     connectProfiles();
     connect(m_profiles, &ProfileManager::profilesChanged, this, [this] {
         connectProfiles();
@@ -251,4 +270,19 @@ void TrayController::positionPopup()
     pos.setX(std::clamp(pos.x(), avail.left() + margin, avail.right() - size.width() - margin));
     pos.setY(std::clamp(pos.y(), avail.top() + margin, avail.bottom() - size.height() - margin));
     m_popup->setPosition(pos);
+}
+
+void TrayController::keepPopupOnScreen()
+{
+    if (!m_popup || !m_popup->isVisible())
+        return;
+    QMetaObject::invokeMethod(m_popup, "restoreSize");
+
+    // Keep a spot the user dragged it to if it is still fully visible.
+    const QRect frame(m_popup->position(), m_popup->size());
+    for (QScreen *screen : QGuiApplication::screens()) {
+        if (screen->availableGeometry().contains(frame))
+            return;
+    }
+    positionPopup();
 }
